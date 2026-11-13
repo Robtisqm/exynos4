@@ -6,6 +6,7 @@
 // Copyright (C) 2020 Samsung Electronics Co., Ltd.
 
 #include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/iio/consumer.h>
 #include <linux/mfd/wm8994/registers.h>
@@ -197,6 +198,9 @@ static int midas_start_fll1(struct snd_soc_pcm_runtime *rtd, unsigned int rate)
 		return ret;
 	}
 	priv->fll1_rate = rate;
+
+	/* Allow FLL1 to lock before switching SYSCLK when no IRQ is wired */
+	usleep_range(5000, 6000);
 
 	ret = snd_soc_dai_set_sysclk(aif1_dai, WM8994_SYSCLK_FLL1,
 				     priv->fll1_rate, SND_SOC_CLOCK_IN);
