@@ -275,7 +275,16 @@ static int exynos4x12_power_on(struct samsung_usb2_phy_instance *inst)
 		return 0;
 
 	if (inst->cfg->id == EXYNOS4x12_HOST) {
-		regmap_update_bits(drv->reg_sys, EXYNOS_4x12_MODE_SWITCH_OFFSET,
+		/*
+		 * The OTG port is shared between the DWC2 device controller
+		 * and the EHCI/OHCI host controllers.  Keep DEVICE mode while
+		 * the device PHY is active, regardless of probe order; when
+		 * the gadget is unbound power_off() restores HOST mode.
+		 */
+		if (drv->cfg->has_mode_switch &&
+		    !drv->instances[EXYNOS4x12_DEVICE].ext_cnt)
+			regmap_update_bits(drv->reg_sys,
+						EXYNOS_4x12_MODE_SWITCH_OFFSET,
 						EXYNOS_4x12_MODE_SWITCH_MASK,
 						EXYNOS_4x12_MODE_SWITCH_HOST);
 		exynos4x12_power_on_int(&drv->instances[EXYNOS4x12_DEVICE]);
