@@ -11,6 +11,9 @@
 
 #include <linux/device.h>
 #include <linux/debugfs.h>
+#include <linux/cma.h>
+#include <linux/dma-map-ops.h>
+#include <linux/vmalloc.h>
 #include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/firmware.h>
@@ -327,15 +330,72 @@ int fimc_is_start_firmware(struct fimc_is *is)
 	return ret;
 }
 
+static void fimc_is_release_memory(struct fimc_is *is)
+{
+	struct device *dev = &is->pdev->dev;
+
+	if (is->memory.contig) {
+		vunmap(is->memory.vaddr);
+		cma_release(dev_get_cma_area(dev), is->memory.page,
+			    is->memory.size >> PAGE_SHIFT);
+	}
+	else
+		dma_free_coherent(dev, is->memory.size, is->memory.vaddr,
+				  is->memory.addr);
+}
+
 /* Allocate working memory for the FIMC-IS CPU. */
 static int fimc_is_alloc_cpu_memory(struct fimc_is *is)
 {
 	struct device *dev = &is->pdev->dev;
+	struct page *page;
 
-	is->memory.vaddr = dma_alloc_coherent(dev, FIMC_IS_CPU_MEM_SIZE,
-					      &is->memory.addr, GFP_KERNEL);
-	if (is->memory.vaddr == NULL)
-		return -ENOMEM;
+	/*
+	 * The FIMC-IS CPU requires its firmware memory to be 64 MiB aligned
+	 * (FIMC_IS_FW_ADDR_MASK) and accesses it by physical address.
+	 * dma_alloc_coherent() gives an IOVA (0x0) when the device is
+	 * attached to an IOMMU domain, or an unaligned PA otherwise, both
+	 * of which make the CPU fail to boot. Allocate a 64 MiB aligned
+	 * contiguous block from CMA instead: order 14 = 2^14 pages = 64 MiB.
+	 */
+	page = cma_alloc(dev_get_cma_area(dev),
+			 FIMC_IS_CPU_MEM_SIZE >> PAGE_SHIFT, 14, true);
+	if (page) {
+		unsigned long count = FIMC_IS_CPU_MEM_SIZE >> PAGE_SHIFT;
+		struct page **pages;
+		unsigned long i;
+
+		/*
+		 * The CMA area lives in highmem on this platform, so
+		 * page_address() cannot be used (returns NULL there and
+		 * the firmware memcpy faults on a NULL destination).
+		 * Map the contiguous pages with vmap() instead; the
+		 * FIMC-IS CPU accesses the buffer by physical address.
+		 */
+		pages = kmalloc_array(count, sizeof(*pages), GFP_KERNEL);
+		if (pages) {
+			for (i = 0; i < count; i++)
+				pages[i] = page + i;
+			is->memory.vaddr = vmap(pages, count, VM_MAP,
+						PAGE_KERNEL);
+			kfree(pages);
+		}
+		if (is->memory.vaddr) {
+			is->memory.addr = page_to_phys(page);
+			is->memory.page = page;
+			is->memory.contig = true;
+		} else {
+			cma_release(dev_get_cma_area(dev), page, count);
+			page = NULL;
+		}
+	}
+	if (!page) {
+		is->memory.vaddr = dma_alloc_coherent(dev, FIMC_IS_CPU_MEM_SIZE,
+						      &is->memory.addr, GFP_KERNEL);
+		if (is->memory.vaddr == NULL)
+			return -ENOMEM;
+		is->memory.contig = false;
+	}
 
 	is->memory.size = FIMC_IS_CPU_MEM_SIZE;
 
@@ -344,8 +404,8 @@ static int fimc_is_alloc_cpu_memory(struct fimc_is *is)
 	if (((u32)is->memory.addr) & FIMC_IS_FW_ADDR_MASK) {
 		dev_err(dev, "invalid firmware memory alignment: %#x\n",
 			(u32)is->memory.addr);
-		dma_free_coherent(dev, is->memory.size, is->memory.vaddr,
-				  is->memory.addr);
+		fimc_is_release_memory(is);
+		is->memory.vaddr = NULL;
 		return -EIO;
 	}
 
@@ -362,13 +422,10 @@ static int fimc_is_alloc_cpu_memory(struct fimc_is *is)
 
 static void fimc_is_free_cpu_memory(struct fimc_is *is)
 {
-	struct device *dev = &is->pdev->dev;
-
 	if (is->memory.vaddr == NULL)
 		return;
 
-	dma_free_coherent(dev, is->memory.size, is->memory.vaddr,
-			  is->memory.addr);
+	fimc_is_release_memory(is);
 }
 
 static void fimc_is_load_firmware(const struct firmware *fw, void *context)

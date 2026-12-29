@@ -190,6 +190,10 @@ struct fimc_is_memory {
 	void *vaddr;
 	/* total length */
 	unsigned int size;
+	/* allocated from CMA with 64 MiB alignment (p4note) */
+	bool contig;
+	/* first page of the CMA allocation (when contig) */
+	struct page *page;
 };
 
 #define FIMC_IS_I2H_MAX_ARGS	12
