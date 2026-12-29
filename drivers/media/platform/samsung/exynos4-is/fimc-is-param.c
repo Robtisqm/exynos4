@@ -28,6 +28,7 @@
 #include "fimc-is-errno.h"
 #include "fimc-is-param.h"
 #include "fimc-is-regs.h"
+#include "fimc-isp.h"
 #include "fimc-is-sensor.h"
 
 static void __hw_param_copy(void *dst, void *src)
@@ -204,7 +205,8 @@ int __is_hw_update_params(struct fimc_is *is)
 	return ret;
 }
 
-void __is_set_frame_size(struct fimc_is *is, struct v4l2_mbus_framefmt *mf)
+void __is_set_frame_size(struct fimc_is *is, struct v4l2_mbus_framefmt *sink,
+			 struct v4l2_mbus_framefmt *src)
 {
 	unsigned int index = is->config_index;
 	struct isp_param *isp;
@@ -216,26 +218,25 @@ void __is_set_frame_size(struct fimc_is *is, struct v4l2_mbus_framefmt *mf)
 	fd = &is->config[index].fd;
 
 	/* Update isp size info (OTF only) */
-	isp->otf_input.width = mf->width;
-	isp->otf_input.height = mf->height;
-	isp->otf_output.width = mf->width;
-	isp->otf_output.height = mf->height;
+	isp->otf_input.width = sink->width;
+	isp->otf_input.height = sink->height;
+	isp->otf_output.width = src->width;
+	isp->otf_output.height = src->height;
 	/* Update drc size info (OTF only) */
-	drc->otf_input.width = mf->width;
-	drc->otf_input.height = mf->height;
-	drc->otf_output.width = mf->width;
-	drc->otf_output.height = mf->height;
+	drc->otf_input.width = src->width;
+	drc->otf_input.height = src->height;
+	drc->otf_output.width = src->width;
+	drc->otf_output.height = src->height;
 	/* Update fd size info (OTF only) */
-	fd->otf_input.width = mf->width;
-	fd->otf_input.height = mf->height;
+	fd->otf_input.width = src->width;
+	fd->otf_input.height = src->height;
 
-	if (test_bit(PARAM_ISP_OTF_INPUT,
-		      &is->config[index].p_region_index[0]))
-		return;
-
-	/* Update field */
 	fimc_is_set_param_bit(is, PARAM_ISP_OTF_INPUT);
 	fimc_is_set_param_bit(is, PARAM_ISP_OTF_OUTPUT);
+	fimc_is_set_param_bit(is, PARAM_DRC_OTF_INPUT);
+	fimc_is_set_param_bit(is, PARAM_DRC_OTF_OUTPUT);
+	fimc_is_set_param_bit(is, PARAM_FD_OTF_INPUT);
+
 	fimc_is_set_param_bit(is, PARAM_DRC_OTF_INPUT);
 	fimc_is_set_param_bit(is, PARAM_DRC_OTF_OUTPUT);
 	fimc_is_set_param_bit(is, PARAM_FD_OTF_INPUT);
@@ -680,8 +681,8 @@ void fimc_is_set_initial_params(struct fimc_is *is)
 
 	isp->otf_input.cmd = OTF_INPUT_COMMAND_ENABLE;
 	if (!test_bit(PARAM_ISP_OTF_INPUT, p_index)) {
-		isp->otf_input.width = DEFAULT_PREVIEW_STILL_WIDTH;
-		isp->otf_input.height = DEFAULT_PREVIEW_STILL_HEIGHT;
+		isp->otf_input.width = DEFAULT_PREVIEW_STILL_WIDTH + FIMC_ISP_CAC_MARGIN_WIDTH;
+		isp->otf_input.height = DEFAULT_PREVIEW_STILL_HEIGHT + FIMC_ISP_CAC_MARGIN_HEIGHT;
 		fimc_is_set_param_bit(is, PARAM_ISP_OTF_INPUT);
 	}
 	if (is->sensor->test_pattern)

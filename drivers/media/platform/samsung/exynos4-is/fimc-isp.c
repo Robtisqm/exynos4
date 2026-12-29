@@ -236,9 +236,10 @@ static int fimc_isp_subdev_set_fmt(struct v4l2_subdev *sd,
 							&format);
 
 				isp->src_fmt = format.format;
-				__is_set_frame_size(is, &isp->src_fmt);
+				__is_set_frame_size(is, &isp->sink_fmt, &isp->src_fmt);
 			} else {
 				isp->src_fmt = *mf;
+				__is_set_frame_size(is, &isp->sink_fmt, &isp->src_fmt);
 			}
 		} else {
 			ret = -EBUSY;
@@ -263,6 +264,7 @@ static int fimc_isp_subdev_s_stream(struct v4l2_subdev *sd, int on)
 	fimc_is_mem_barrier();
 
 	if (on) {
+		__is_set_frame_size(is, &isp->sink_fmt, &isp->src_fmt);
 		if (__get_pending_param_count(is)) {
 			ret = fimc_is_itf_s_param(is, true);
 			if (ret < 0)
@@ -672,7 +674,7 @@ static void __isp_subdev_set_default_format(struct fimc_isp *isp)
 	isp->src_fmt.width = DEFAULT_PREVIEW_STILL_WIDTH;
 	isp->src_fmt.height = DEFAULT_PREVIEW_STILL_HEIGHT;
 	isp->src_fmt.code = MEDIA_BUS_FMT_SGRBG10_1X10;
-	__is_set_frame_size(is, &isp->src_fmt);
+	__is_set_frame_size(is, &isp->sink_fmt, &isp->src_fmt);
 }
 
 int fimc_isp_subdev_create(struct fimc_isp *isp)

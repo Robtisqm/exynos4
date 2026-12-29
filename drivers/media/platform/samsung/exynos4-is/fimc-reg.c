@@ -717,10 +717,10 @@ int fimc_hw_set_camera_type(struct fimc_dev *fimc,
 		break;
 	case FIMC_BUS_TYPE_LCD_WRITEBACK_A:
 		cfg |= FIMC_REG_CIGCTRL_CAMIF_SELWB;
-		fallthrough;
+		break;
 	case FIMC_BUS_TYPE_ISP_WRITEBACK:
 		if (fimc->variant->has_isp_wb)
-			cfg |= FIMC_REG_CIGCTRL_CAMIF_SELWB;
+			cfg |= (FIMC_REG_CIGCTRL_CAMIF_SELWB | FIMC_REG_CIGCTRL_SELWB_A);
 		else
 			WARN_ONCE(1, "ISP Writeback input is not supported\n");
 		break;
@@ -815,7 +815,7 @@ int fimc_hw_camblk_cfg_writeback(struct fimc_dev *fimc)
 		return 0;
 
 	ret = regmap_read(map, SYSREG_CAMBLK, &camblk_cfg);
-	if (ret < 0 || ((camblk_cfg & 0x00700000) >> 20 != 0x3))
+	if (ret < 0)
 		return ret;
 
 	if (!WARN(fimc->id >= 3, "not supported id: %d\n", fimc->id))

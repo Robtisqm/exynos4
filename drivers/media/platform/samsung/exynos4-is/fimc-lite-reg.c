@@ -83,7 +83,7 @@ void flite_hw_set_interrupt_mask(struct fimc_lite *dev)
 void flite_hw_capture_start(struct fimc_lite *dev)
 {
 	u32 cfg = readl(dev->regs + FLITE_REG_CIIMGCPT);
-	cfg |= FLITE_REG_CIIMGCPT_IMGCPTEN;
+	cfg |= FLITE_REG_CIIMGCPT_IMGCPTEN | FLITE_REG_CIIMGCPT_CPT_FREN;
 	writel(cfg, dev->regs + FLITE_REG_CIIMGCPT);
 }
 
