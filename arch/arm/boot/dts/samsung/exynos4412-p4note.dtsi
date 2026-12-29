@@ -501,18 +501,17 @@
 
 
 &cpu0_opp_table {
+	/* 1.7 GHz is the normal maximum: 1.8 GHz is unstable on p4note. */
 	opp-1600000000 {
 		opp-hz = /bits/ 64 <1600000000>;
 		opp-microvolt = <1425000>;
 		clock-latency-ns = <200000>;
-		turbo-mode;
 	};
 
 	opp-1700000000 {
 		opp-hz = /bits/ 64 <1700000000>;
 		opp-microvolt = <1500000>;
 		clock-latency-ns = <200000>;
-		turbo-mode;
 	};
 };
 
@@ -626,7 +625,23 @@
 
 &gpu {
 	mali-supply = <&buck4_reg>;
+	/* p4note performs best at the top GPU OPP; keep single 440 MHz OPP. */
+	samsung,devfreq-polling-ms = <20>;
 	status = "okay";
+};
+
+&gpu_opp_table {
+	opp-160000000 {
+		status = "disabled";
+	};
+
+	opp-267000000 {
+		status = "disabled";
+	};
+
+	opp-350000000 {
+		status = "disabled";
+	};
 };
 
 &exynos_usbphy {
