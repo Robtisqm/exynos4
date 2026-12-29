@@ -2240,6 +2240,13 @@ static int fw_devlink_create_devlink(struct device *con,
 			goto out;
 		}
 
+		if (device_is_ancestor(sup_dev, con)) {
+			dev_dbg(con, "Not linking %pfwf - supplier %s is ancestor\n",
+				link->consumer, dev_name(sup_dev));
+			ret = -EINVAL;
+			goto out;
+		}
+
 		if (con != sup_dev && !device_link_add(con, sup_dev, flags)) {
 			dev_err(con, "Failed to create device link (0x%x) with supplier %s for %pfwf\n",
 				flags, dev_name(sup_dev), link->consumer);
